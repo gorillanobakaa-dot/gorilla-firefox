@@ -1518,6 +1518,23 @@ decisions:
       - tree_lacks: {path: browser/installer/windows/nsis/shared.nsh, text: "\"Publisher\" \"Mozilla\""}
       - tree_contains: {path: browser/installer/windows/nsis/shared.nsh, text: "\"Publisher\" \"${CompanyName}\""}
 
+  - id: D-158-24
+    title: "The developer tools debugger server cannot open a remote door: -start-debugger-server is discarded, SocketListener.open and addSocketListener throw"
+    decided: 2026-10-31
+    by: owner
+    platforms: [linux, windows]
+    provenance: 'owner 2026-10-31 after the I-03 test (Unleashed 158 opened a no-prompt debugger on 127.0.0.1:6000 when policies.json unlocked the devtools prefs and -start-debugger-server was passed); idea I-08, owner approved 2026-12-14 (fk review) and inbox 478 (2026-12-14). Carried by 22.EGRESS.LOCKDOWN.158/047 (gorilla-patchset PR 20).'
+    status: pending
+    why: >
+      A debugger server that listens on a port lets any local program drive the browser without a prompt. The lock
+      is in code, so no preference, policies.json entry or command-line flag can reopen it. Cost: remote debugging
+      of Gorilla Unleashed from another tool is not possible; the in-browser developer tools still work. Not yet
+      proven on a built browser. Added by an agent as pending (register rule); the owner marks it enforced.
+    verify:
+      - tree_contains: {path: devtools/shared/security/socket.js, text: "GORILLA UNLEASHED - PHYSICAL LOCK (P11, owner 2026-10-31)"}
+      - tree_contains: {path: devtools/server/devtools-server.js, text: "PHYSICAL LOCK (P11): second lock behind SocketListener.open()"}
+      - tree_contains: {path: devtools/startup/DevToolsStartup.sys.mjs, text: "PHYSICAL LOCK (P11): the flag was read and is discarded"}
+
   - id: D-160-01
     title: "Microsoft.WindowsAppRuntime.dll stays out of the Windows build, as in 157 and 158"
     decided: 2026-11-17
