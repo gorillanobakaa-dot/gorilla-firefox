@@ -3,10 +3,23 @@ set -euo pipefail
 
 case "$1" in
   debian-x86_64)
+    # An old copy of the program comes first: apt leaves /usr/local/bin and ~/.local/bin alone, so the menu must
+    # start the new one anyway. The program is started the way a person does it: by the Exec line of the menu entry.
+    mkdir -p "$HOME/.local/bin" /usr/local/bin
+    for name in gorilla-unleashed firefox; do
+      for old in "$HOME/.local/bin/$name" "/usr/local/bin/$name"; do
+        printf '#!/bin/sh\necho old\n' > "$old"
+        chmod +x "$old"
+      done
+    done
+    export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"
     apt-get install -y "$FIELDKIT_INSTALLER"
-    mapfile -t binaries < <(dpkg -L gorilla-unleashed | grep '/gorilla-unleashed/gorilla-unleashed$')
-    ((${#binaries[@]} == 1))
-    binary=${binaries[0]}
+    entry=/usr/share/applications/gorilla-unleashed.desktop
+    command=$(sed -n 's/^Exec=//p' "$entry" | head -n 1)
+    binary=
+    for word in $command; do
+      case "$word" in env|*=*) ;; *) binary=$(command -v "$word"); break ;; esac
+    done
     ;;
   macos-x86_64)
     shopt -s nullglob
