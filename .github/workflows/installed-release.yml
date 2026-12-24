@@ -30,7 +30,11 @@ jobs:
           curl -fsSL -o published/SHA256SUMS "$(jq -r '.assets[].browser_download_url | select(endswith("/SHA256SUMS"))' <<< "$release")"
           (cd published && sha256sum --check --ignore-missing SHA256SUMS)
           version=$(jq -r '.tag_name | ltrimstr("v") | sub("\\.0\\.0$"; ".0")' <<< "$release")
-          FIELDKIT_INSTALLER="$PWD/published/${url##*/}" FIELDKIT_VERSION="$version" bash .github/verify-candidate-install.sh debian-x86_64
+          # The published program with the list of libraries of this commit: a wrong list shows here, not after a release.
+          dpkg-deb -R "published/${url##*/}" unpacked
+          sed -i "s/^Depends:.*/$(grep '^Depends:' deb_template/DEBIAN/control)/" unpacked/DEBIAN/control
+          dpkg-deb --root-owner-group -Zgzip -z1 -b unpacked proof.deb
+          FIELDKIT_INSTALLER="$PWD/proof.deb" FIELDKIT_VERSION="$version" bash .github/verify-candidate-install.sh debian-x86_64
   windows:
     runs-on: windows-latest
     steps:
