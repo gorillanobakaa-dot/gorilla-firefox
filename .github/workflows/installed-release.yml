@@ -1,0 +1,55 @@
+# Installs the newest published release on a clean computer and starts it, whenever the proof itself, the package
+# template or this file changes. release-candidate.yml runs the same two scripts on a candidate before it is published;
+# without this run nobody sees that a proof script is broken until the day of a release.
+# Every action is pinned by full commit SHA; nothing here calls a third-party service.
+name: installed-release
+on:
+  pull_request:
+    paths: ['.github/**', 'deb_template/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  debian:
+    runs-on: ubuntu-latest
+    container: debian:stable
+    steps:
+      - run: apt-get update && apt-get install -y ca-certificates curl git jq
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Install the published package beside an old copy, and start it
+        shell: bash
+        run: |
+          release=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/latest")
+          url=$(jq -r '.assets[].browser_download_url | select(endswith("-linux-x86_64.deb"))' <<< "$release")
+          mkdir -p published
+          curl -fsSL -o "published/${url##*/}" "$url"
+          curl -fsSL -o published/SHA256SUMS "$(jq -r '.assets[].browser_download_url | select(endswith("/SHA256SUMS"))' <<< "$release")"
+          (cd published && sha256sum --check --ignore-missing SHA256SUMS)
+          version=$(jq -r '.tag_name | ltrimstr("v") | sub("\\.0\\.0$"; ".0")' <<< "$release")
+          FIELDKIT_INSTALLER="$PWD/published/${url##*/}" FIELDKIT_VERSION="$version" bash .github/verify-candidate-install.sh debian-x86_64
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Install the published installer and render a page
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = Invoke-RestMethod "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/latest" -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }
+          $asset = $release.assets | Where-Object name -Like '*-win64-installer.exe'
+          $sums = $release.assets | Where-Object name -EQ 'SHA256SUMS'
+          New-Item -ItemType Directory published | Out-Null
+          $file = Join-Path $PWD "published/$($asset.name)"
+          Invoke-WebRequest $asset.browser_download_url -OutFile $file
+          Invoke-WebRequest $sums.browser_download_url -OutFile published/SHA256SUMS
+          $line = Get-Content published/SHA256SUMS | Where-Object { $_ -like "*$($asset.name)" }
+          if (-not $line -or $line.Split()[0] -ne (Get-FileHash $file).Hash) { throw 'The installer is not the published file' }
+          $env:FIELDKIT_INSTALLER = $file
+          $env:FIELDKIT_VERSION = $release.tag_name.TrimStart('v') -replace '\.0\.0$', '.0'
+          & .github/verify-candidate-install.ps1
