@@ -14,6 +14,14 @@ case "$1" in
     done
     export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"
     apt-get install -y "$FIELDKIT_INSTALLER"
+    # A desktop often has the missing library by chance; a clean computer does not (2026-12-24: libX11-xcb.so.1).
+    folder=/usr/lib/gorilla-unleashed
+    missing=$(find "$folder" -type f \( -name '*.so*' -o -perm -u+x \) -exec env LD_LIBRARY_PATH="$folder" ldd {} + 2>/dev/null |
+      grep 'not found' | sort -u || true)
+    if [[ -n "$missing" ]]; then
+      printf 'The package does not name every library it needs:\n%s\n' "$missing" >&2
+      exit 1
+    fi
     entry=/usr/share/applications/gorilla-unleashed.desktop
     command=$(sed -n 's/^Exec=//p' "$entry" | head -n 1)
     binary=
